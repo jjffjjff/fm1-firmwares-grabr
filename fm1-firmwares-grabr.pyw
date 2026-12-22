@@ -64,9 +64,17 @@ class Firmware:
     chip: str
     released: str = ""
     url: str = ""
+    site: str = ""
+
+    @property
+    def dev_only(self):
+        """No GitHub release and no direct URL: the developer's site is the only source."""
+        return not self.tag and "/releases/download//" in self.url
 
     @property
     def readme(self):
+        if self.dev_only and self.site:
+            return self.site
         return f"https://github.com/{self.repo}#readme"
 
     @property
@@ -92,7 +100,8 @@ def parse_catalog(data):
             version=str(e.get("version") or "") or tag.lstrip("vV"),
             tag=tag, sha256=(e.get("sha256") or "").lower(),
             pkg_name=name, chip=e.get("chip") or "",
-            released=(e.get("published") or e.get("date") or "")[:10], url=url))
+            released=(e.get("published") or e.get("date") or "")[:10], url=url,
+            site=e.get("release") or ""))
     return out
 
 
@@ -135,6 +144,8 @@ def installed(root, fw_id, flat=True):
 
 
 def sync_status(fw, root, flat=True):
+    if fw.dev_only:
+        return "dev site only"
     if root and os.path.exists(os.path.join(_dir(root, fw.id, flat), fw.local)):
         return "up to date"
     have = installed(root, fw.id, flat)
@@ -238,6 +249,8 @@ def sync_selected(st, base, fetch=urllib_fetch, log=print):
         fw = cat.get(i)
         if not fw:
             results[i] = "error: not in catalogue"
+        elif fw.dev_only:
+            results[i] = "skipped: dev site only, " + (fw.site or fw.readme)
         else:
             try:
                 results[i] = sync_one(fw, out, fetch, flat=st["flat"])

@@ -281,3 +281,31 @@ class Cli(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DevSiteOnly(Base):
+    SITE = "https://dev.example/h1"
+
+    def fw_site(self):
+        return self.fw(tag=None, release=self.SITE)
+
+    def test_no_tag_and_no_full_url_means_dev_site_only(self):
+        self.assertTrue(self.fw_site().dev_only)
+        self.assertFalse(self.fw().dev_only)
+        self.assertFalse(self.fw(tag=None, pkg="https://x.example/h1.fwsc").dev_only)
+
+    def test_readme_link_goes_to_the_dev_site(self):
+        self.assertEqual(self.fw_site().readme, self.SITE)
+
+    def test_status_says_dev_site_only(self):
+        self.assertEqual(s.sync_status(self.fw_site(), self.root), "dev site only")
+
+    def test_sync_skips_it_without_error_and_without_download(self):
+        cat = fake_fetch({s.CATALOG_URL: json.dumps({"firmwares": [entry(tag=None, release=self.SITE)]}).encode()})
+        logs = []
+        st = {"selected": ["h1"], "flat": True, "output": None}
+        res = s.sync_selected(st, self.root, fetch=cat, log=logs.append)
+        self.assertEqual(res, {"h1": "skipped: dev site only, " + self.SITE})
+        self.assertFalse(any(v.startswith("error") for v in res.values()))
+        self.assertEqual(os.listdir(self.root), [])
+
